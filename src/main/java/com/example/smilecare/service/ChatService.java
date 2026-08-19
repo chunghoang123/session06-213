@@ -5,7 +5,7 @@ import com.example.smilecare.dto.ChatRequest;
 import com.example.smilecare.dto.ChatResponse;
 import com.example.smilecare.memory.ConversationMemoryManager;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,34 +16,19 @@ public class ChatService {
     private final ChatClient chatClient;
     private final ConversationMemoryManager memoryManager;
 
-    @Autowired
-    public ChatService(
-            @Autowired(required = false) ChatClient.Builder chatClientBuilder,
-            ConversationMemoryManager memoryManager
-    ) {
-        this.chatClient = (chatClientBuilder != null) ? chatClientBuilder.build() : null;
+    public ChatService(ChatClient chatClient, ConversationMemoryManager memoryManager) {
+        this.chatClient = chatClient;
         this.memoryManager = memoryManager;
     }
 
     public ChatResponse sendMessage(ChatRequest request) {
         Long conversationId = request.conversationId();
-        String userMessage = request.message();
 
-        // Save user prompt in memory
-        memoryManager.addMessage(conversationId, "user", userMessage);
-
-        String reply;
-        if (chatClient != null) {
-            reply = chatClient.prompt()
-                    .user(userMessage)
-                    .call()
-                    .content();
-        } else {
-            reply = "Cảm ơn bạn đã liên hệ nha khoa SmileCare. Tôi có thể giúp gì cho bạn?";
-        }
-
-        // Save assistant response in memory
-        memoryManager.addMessage(conversationId, "assistant", reply);
+        String reply = chatClient.prompt()
+                .user(request.message())
+                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .call()
+                .content();
 
         return new ChatResponse(conversationId, reply);
     }

@@ -165,6 +165,84 @@ public class AppointmentService {
                 doctorId, date.atStartOfDay(), date.plusDays(1).atStartOfDay());
     }
 
+    @Transactional
+    public Appointment cancelAppointment(String bookingCode) {
+        Appointment appointment = findByBookingCode(bookingCode);
+        if ("CANCELLED".equals(appointment.getStatus())) {
+            throw new IllegalArgumentException("Lịch hẹn " + bookingCode + " đã được hủy trước đó rồi");
+        }
+        appointment.setStatus("CANCELLED");
+
+        LocalDate date = appointment.getAppointmentDateTime().toLocalDate();
+        LocalTime startTime = appointment.getAppointmentDateTime().toLocalTime();
+        timeSlotRepository.findByDoctorIdAndSlotDateAndStartTime(
+                        appointment.getDoctor().getId(), date, startTime)
+                .ifPresent(slot -> {
+                    slot.setStatus(TimeSlot.Status.AVAILABLE);
+                    slot.setBookingCode(null);
+                    timeSlotRepository.save(slot);
+                });
+        appointmentRepository.save(appointment);
+        return appointment;
+    }
+
+    @Transactional
+    public Appointment rescheduleAppointment(String bookingCode, LocalDateTime newDateTime) {
+        Appointment appointment = findByBookingCode(bookingCode);
+        if ("CANCELLED".equals(appointment.getStatus())) {
+            throw new IllegalArgumentException("Lịch hẹn " + bookingCode + " đã bị hủy, không thể đổi lịch");
+        }
+        validateBusinessHours(newDateTime);
+
+        Doctor doctor = appointment.getDoctor();
+        DentalService service = appointment.getDentalService();
+        LocalTime startTime = newDateTime.toLocalTime();
+        LocalTime endTime = startTime.plusMinutes(service.getDurationMinutes());
+        if (endTime.isAfter(LocalTime.of(CLOSE_HOUR, 0))) {
+            throw new IllegalArgumentException("Dịch vụ " + service.getName() + " cần "
+                    + service.getDurationMinutes() + " phút, vượt quá giờ đóng cửa 17:00, vui lòng chọn giờ sớm hơn");
+        }
+
+        List<Appointment> overlaps = appointmentRepository
+                .findByDoctorIdAndAppointmentDateTimeBetween(doctor.getId(), newDateTime,
+                        newDateTime.plusMinutes(service.getDurationMinutes()));
+        boolean conflict = overlaps.stream().anyMatch(a -> !a.getId().equals(appointment.getId()));
+        if (conflict) {
+            throw new IllegalArgumentException("Khung giờ " + startTime + " ngày " + newDateTime.toLocalDate()
+                    + " của bác sĩ " + doctor.getName() + " đã có lịch hẹn, vui lòng chọn khung giờ khác");
+        }
+
+        LocalDate oldDate = appointment.getAppointmentDateTime().toLocalDate();
+        LocalTime oldStart = appointment.getAppointmentDateTime().toLocalTime();
+        timeSlotRepository.findByDoctorIdAndSlotDateAndStartTime(doctor.getId(), oldDate, oldStart)
+                .ifPresent(slot -> {
+                    slot.setStatus(TimeSlot.Status.AVAILABLE);
+                    slot.setBookingCode(null);
+                    timeSlotRepository.save(slot);
+                });
+
+        appointment.setAppointmentDateTime(newDateTime);
+        appointmentRepository.save(appointment);
+
+        LocalDate newDate = newDateTime.toLocalDate();
+        TimeSlot newSlot = timeSlotRepository
+                .findByDoctorIdAndSlotDateAndStartTime(doctor.getId(), newDate, startTime)
+                .orElseGet(() -> new TimeSlot(doctor, newDate, startTime, endTime,
+                        TimeSlot.Status.AVAILABLE, null));
+        newSlot.setEndTime(endTime);
+        newSlot.setStatus(TimeSlot.Status.BOOKED);
+        newSlot.setBookingCode(appointment.getBookingCode());
+        timeSlotRepository.save(newSlot);
+
+        return appointment;
+    }
+
+    @Transactional(readOnly = true)
+    public Appointment findByBookingCode(String bookingCode) {
+        return appointmentRepository.findByBookingCode(bookingCode)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy lịch hẹn với mã " + bookingCode));
+    }
+
     private String generateBookingCode() {
         Random random = new Random();
         for (int attempt = 0; attempt < 5; attempt++) {

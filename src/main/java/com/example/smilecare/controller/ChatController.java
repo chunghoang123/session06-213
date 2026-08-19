@@ -21,20 +21,12 @@ public class ChatController {
         this.chatService = chatService;
     }
 
-    /**
-     * Main REST API Endpoint for sending chat messages.
-     * POST /api/chat
-     */
     @PostMapping
     public ResponseEntity<ChatResponse> chat(@Valid @RequestBody ChatRequest request) {
         ChatResponse response = chatService.sendMessage(request);
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * API to reset/delete chat session history.
-     * DELETE /api/chat/{conversationId}
-     */
     @DeleteMapping("/{conversationId}")
     public ResponseEntity<Map<String, String>> deleteSession(@PathVariable Long conversationId) {
         chatService.deleteSession(conversationId);
@@ -44,20 +36,12 @@ public class ChatController {
         ));
     }
 
-    /**
-     * API to retrieve chat history list for a session.
-     * GET /api/chat/{conversationId}/history
-     */
     @GetMapping("/{conversationId}/history")
     public ResponseEntity<List<ChatMessageDto>> getHistory(@PathVariable Long conversationId) {
         List<ChatMessageDto> history = chatService.getHistory(conversationId);
         return ResponseEntity.ok(history);
     }
 
-    /**
-     * Alias endpoint to retrieve chat history list directly by conversationId.
-     * GET /api/chat/{conversationId}
-     */
     @GetMapping("/{conversationId}")
     public ResponseEntity<List<ChatMessageDto>> getHistoryByPath(@PathVariable Long conversationId) {
         List<ChatMessageDto> history = chatService.getHistory(conversationId);

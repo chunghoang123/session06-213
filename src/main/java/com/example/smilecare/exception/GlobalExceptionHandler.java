@@ -80,7 +80,6 @@ public class GlobalExceptionHandler {
         String exceptionName = ex.getClass().getName();
         String message = ex.getMessage();
 
-        // Detect Spring AI or Tool Execution errors dynamically if Spring AI specific exceptions occur
         if (exceptionName.contains("org.springframework.ai") || exceptionName.contains("AiException") || (message != null && message.contains("Tool"))) {
             ErrorResponse errorResponse = new ErrorResponse(
                     HttpStatus.INTERNAL_SERVER_ERROR.value(),
