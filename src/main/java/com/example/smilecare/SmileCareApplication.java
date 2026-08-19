@@ -10,4 +10,4 @@ public class SmileCareApplication {
         SpringApplication.run(SmileCareApplication.class, args);
     }
 
-}
+} 

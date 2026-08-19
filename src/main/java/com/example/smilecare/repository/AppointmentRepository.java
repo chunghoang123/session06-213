@@ -15,4 +15,8 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByPatientPhone(String patientPhone);
 
     boolean existsByDoctorIdAndAppointmentDateTime(Long doctorId, LocalDateTime appointmentDateTime);
+
+    boolean existsByBookingCode(String bookingCode);
+
+    java.util.Optional<Appointment> findByBookingCode(String bookingCode);
 }
